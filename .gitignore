@@ -363,6 +363,4 @@ MigrationBackup/
 FodyWeavers.xsd
 
 # Project files
-**/*.vcxproj
-**/*.vcxproj.filters
-**/*.vcxproj.user
+/3d_graphics/3d_graphics.vcxproj
