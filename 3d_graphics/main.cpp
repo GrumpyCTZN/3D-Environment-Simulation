@@ -17,7 +17,7 @@ void center(float& x1, float& y1)
 void putpixel(float x, float y, sf::Color color)
 {
     center(x, y);
-    pixel_buf.append(sf::Vertex(sf::Vector2f(x, y), color));
+    pixel_buf.append(sf::Vertex{ sf::Vector2f(x, y), color });
 }
 
 void bresenham(float x1, float y1, float x2, float y2, sf::Color color)
@@ -40,7 +40,7 @@ void bresenham(float x1, float y1, float x2, float y2, sf::Color color)
 
     while (true)
     {
-        pixel_buf.append(sf::Vertex(sf::Vector2f(x1, y1), color));
+        pixel_buf.append(sf::Vertex{ sf::Vector2f(x1, y1), color });
 
         if (ix1 == ix2 && iy1 == iy2)
             break;
