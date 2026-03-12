@@ -3,15 +3,15 @@
 #include <cmath>
 #define WIDTH 800
 #define HEIGHT 600
-#define WH 400
-#define HH 300
+//#define WH 400
+//#define HH 300
 
 sf::VertexArray pixel_buf(sf::PrimitiveType::Points);
 
 void center(float& x1, float& y1)
 {
-    x1 = WH + x1;
-    y1 = HH - y1;
+    x1 = WIDTH/2 + x1;
+    y1 = HEIGHT/2 - y1;
 }
 
 void putpixel(float x, float y, sf::Color color)
@@ -23,8 +23,8 @@ void putpixel(float x, float y, sf::Color color)
 void bresenham(float x1, float y1, float x2, float y2, sf::Color color)
 {
     
-    center(x1, y1);
-    center(x2, y2);
+    //center(x1, y1);
+    //center(x2, y2);
 
     int ix1 = (int)x1, iy1 = (int)y1;
     int ix2 = (int)x2, iy2 = (int)y2;
@@ -40,7 +40,7 @@ void bresenham(float x1, float y1, float x2, float y2, sf::Color color)
 
     while (true)
     {
-        pixel_buf.append(sf::Vertex{ sf::Vector2f(x1, y1), color });
+        pixel_buf.append(sf::Vertex{ sf::Vector2f(ix1, iy1), color });
 
         if (ix1 == ix2 && iy1 == iy2)
             break;
@@ -80,6 +80,8 @@ int main()
             std::cout << "W\n";
             clk.restart();
         }
+        pixel_buf.clear();
+        bresenham(0, 0, 200, 300, sf::Color(255, 255, 255));
         window.clear();
         window.draw(pixel_buf);
         window.display();
