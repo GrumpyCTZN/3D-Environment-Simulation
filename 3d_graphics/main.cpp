@@ -2,6 +2,13 @@
 #include <iostream>
 #include <cmath>
 
+/*Movement:
+ WASD =  front back left right
+ Space = up
+ LControl = down
+ Mouse = look around
+*/
+
 const int WIDTH = 800;
 const int HEIGHT = 600;
 const int WH = 400;
@@ -9,38 +16,43 @@ const int HH = 300;
 const float FOV = 400.0f;
 const float DISTANCE = 3.0f;
 const float speed = 2.0f;
+const float PI = 3.14159265f;
+const float SENSITIVITY = 5.0f;
 sf::VertexArray pixel_buf(sf::PrimitiveType::Points);
 struct Point
 {
     float x, y, z;
+    Point(float m=0, float n=0, float o=0): x(m), y(n), z(o){}
 };
 class Camera
 {
 public:
-    float x, y, z;
-    Camera(float m, float n, float o) :x(m), y(n), z(o)
-    {
-
-    }
+    Point position;
+	Point forward;
+	Point right;
+	Point up;
+	float hangle, vangle;
+	Camera(float m, float n, float o): position(m,n,o), forward(0.0,0.0,1.0),right(1.0,0.0,0.0),up(0.0,1.0,0.0), hangle(0.0f), vangle(0.0f) {}
 };
 
-Camera cam(0.0f, 0.0f, 0.0f);
+Camera cam(0.0f, 1.0f, 0.0f);
 
 
 sf::Vector2f project(const Point& p,bool& valid)
 {
-    float x = p.x - cam.x;
-    float y = p.y - cam.y;
-    float z= p.z-cam.z + DISTANCE;
-    if (z < 0.1f)
+    float x = p.x - cam.position.x;
+    float y = p.y - cam.position.y;
+    float z = p.z - cam.position.z;
+	float depth = x * cam.forward.x + y * cam.forward.y + z * cam.forward.z;
+    if (depth < 0.1f)
     {
         valid = false;
         return { 0, 0 };
     }
     valid = true;
-    x = (x / z) * FOV;
-    y = (y / z) * FOV;
-    return { x, y };
+    float screenx = (x* cam.right.x+z*cam.right.z)/depth * FOV;
+    float screeny = (x*cam.up.x+y*cam.up.y+z*cam.up.z) / depth * FOV;
+    return { screenx, screeny };
 }
 
 void center(float& x, float& y)
@@ -126,33 +138,82 @@ public:
     }
 };
 
+class Floor
+{
+public:
+    void draw()
+    {
+        for (float x = -5.0f; x <= 5.0f; x += 0.1f)
+            for (float z = -5.0f; z <= 5.0f; z += 0.1f)
+            {
+                bool valid;
+                sf::Vector2f p = project(Point(x, 0.0f, z), valid);
+                if (valid)
+                    putpixel(p.x, p.y, sf::Color::Blue);
+            }
+    }
+};
+
 void InputHandler(float dt)
 {
-    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::A))
-    {
-        cam.x -= speed * dt;
+    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::W)) {
+        cam.position.x += cam.forward.x * speed * dt;
+        cam.position.z += cam.forward.z * speed * dt;
     }
-    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::D))
-    {
-        cam.x += speed * dt;
+    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::S)) {
+        cam.position.x -= cam.forward.x * speed * dt;
+        cam.position.z -= cam.forward.z * speed * dt;
     }
-    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::W))
-    {
-        cam.z += speed * dt;
+    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::A)) {
+        cam.position.x -= cam.right.x * speed * dt;
+        cam.position.z -= cam.right.z * speed * dt;
     }
-    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::S))
-    {
-        cam.z -= speed * dt;
+    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::D)) {
+        cam.position.x += cam.right.x * speed * dt;
+        cam.position.z += cam.right.z * speed * dt;
+    }  
+    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Space)) {
+        cam.position.y += speed * dt;
     }
+    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::LControl)) {
+        cam.position.y -= speed * dt;
+    }
+
+}
+void MouseHandler(float dt,sf::RenderWindow& window)
+{
+    sf::Vector2i mousepos = sf::Mouse::getPosition(window);
+    cam.hangle -= (mousepos.x-WH) * SENSITIVITY * dt;
+    cam.vangle -= (mousepos.y-HH) * SENSITIVITY * dt;
+
+    sf::Mouse::setPosition(sf::Vector2i(WH, HH),window);
+
+	if (cam.vangle > 70.0f) cam.vangle = 70.0f;
+	if (cam.vangle < -70.0f) cam.vangle = -70.0f;
+	float hangleRad = cam.hangle * PI / 180.0f;
+	float vangleRad = cam.vangle * PI / 180.0f;
+
+    cam.forward.x = cos(vangleRad) * cos(hangleRad);
+	cam.forward.y = sin(vangleRad);
+	cam.forward.z = cos(vangleRad) * sin(hangleRad);
+
+    cam.right.x = sin(hangleRad);
+    cam.right.z = -cos(hangleRad);
+    
+	cam.up.x = -cam.forward.x * cam.forward.y;
+    cam.up.y = cam.forward.z * cam.forward.z + cam.forward.x * cam.forward.x;
+    cam.up.z = -cam.forward.z * cam.forward.y;
 }
 int main()
 {
     sf::RenderWindow window(sf::VideoMode({ WIDTH, HEIGHT }), "3D graphics");
     window.setFramerateLimit(30);
+    window.setMouseCursorVisible(false);
     sf::Clock clk;
     Cuboid box(0.0f, 0.0f, 0.0f, 0.5f, 0.3f, 0.4f);   
     Cuboid tower(0.8f, 0.0f, 0.0f, 0.2f, 0.6f, 0.2f);
     Cuboid box2(1.0f, 1.0f, 1.0f, 0.3f, 0.4f, 1.0f);
+    Floor floor;
     while (window.isOpen())
     {
         float dt = clk.restart().asSeconds();
@@ -164,11 +225,14 @@ int main()
 
         }
         InputHandler(dt);
+        MouseHandler(dt,window);
+        
         pixel_buf.clear();
 
         box.draw(sf::Color::White);
         tower.draw(sf::Color::Green);
         box2.draw(sf::Color::Red);
+		floor.draw();
         window.clear();
         window.draw(pixel_buf);
         window.display();
