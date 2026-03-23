@@ -8,7 +8,7 @@ const int WH = 400;
 const int HH = 300;
 const float FOV = 400.0f;
 const float DISTANCE = 3.0f;
-const float speed = 3.0f;
+const float speed = 10.0f;
 const float PI = 3.14159265f;
 const float SENSITIVITY = 3.0f;
 sf::VertexArray pixel_buf(sf::PrimitiveType::Points, WIDTH* HEIGHT); 
@@ -268,8 +268,8 @@ public:
 bool isWall(float x, float z)
 {
     float tileSize = 2.0f;
-    int mapX = (int)std::floor(x / tileSize + MAP_W / 2.0f);
-    int mapZ = (int)std::floor(z / tileSize + MAP_H / 2.0f);
+    int mapX = static_cast<int>(std::floor((x / tileSize) + (MAP_W / 2.0f) + 0.5f));
+    int mapZ = static_cast<int>(std::floor((z / tileSize) + (MAP_H / 2.0f) + 0.5f));
 
     if (mapX < 0 || mapX >= MAP_W || mapZ < 0 || mapZ >= MAP_H) return true;
     return map[mapZ][mapX] == 1;
@@ -357,16 +357,16 @@ int main()
         {
             if (map[z][x] == 1)
             {
-                float worldX = (x - MAP_W / 2) * tileSize;
-                float worldZ = (z - MAP_H / 2) * tileSize;
+                float worldX = (x - MAP_W / 2.0f) * tileSize;
+                float worldZ = (z - MAP_H / 2.0f) * tileSize;
 
                 walls.emplace_back(
                     worldX,
                     0.0f,               // center Y
                     worldZ,
-                    tileSize / 2,       // width
+                    tileSize / 2.0f,       // width
                     1.0f,               // height
-                    tileSize / 2        // depth
+                    tileSize / 2.0f        // depth
                 );
             }
         }
