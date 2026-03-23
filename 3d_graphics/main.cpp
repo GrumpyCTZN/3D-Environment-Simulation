@@ -4,11 +4,11 @@
 
 const int WIDTH = 800;
 const int HEIGHT = 600;
-const int WH = 400;
-const int HH = 300;
+const int WH = WIDTH/2;
+const int HH = HEIGHT/2;
 const float FOV = 400.0f;
 const float DISTANCE = 3.0f;
-const float speed = 10.0f;
+const float speed = 5.0f;
 const float PI = 3.14159265f;
 const float SENSITIVITY = 3.0f;
 sf::VertexArray pixel_buf(sf::PrimitiveType::Points, WIDTH* HEIGHT); 
@@ -43,7 +43,7 @@ public:
     Camera(float m, float n, float o) : position(m, n, o), forward(0.0, 0.0, 1.0), right(1.0, 0.0, 0.0), up(0.0, 1.0, 0.0), hangle(0.0f), vangle(0.0f) {}
 };
 
-Camera cam(-6.0f, 0.5f, -4.0f);
+Camera cam(-6.0f, 0.5f, -5.0f);
 sf::Vector2f project(const Point& p, bool& valid, float& depth)
 {
     float x = p.x - cam.position.x;
@@ -61,7 +61,7 @@ sf::Vector2f project(const Point& p, bool& valid, float& depth)
     return { screenx, screeny };
 }
 
-void putpixel(float x, float y, sf::Color color)
+void putPixel(float x, float y, sf::Color color)
 {
     int ix = (int)(WH + x);
     int iy = (int)(HH - y);
@@ -75,11 +75,6 @@ class Cuboid
 {
 private:
     Point vertices[8];
-    int edges[12][2] = {
-        {0, 1}, {1, 2}, {2, 3}, {3, 0},
-        {4, 5}, {5, 6}, {6, 7}, {7, 4},
-        {0, 4}, {1, 5}, {2, 6}, {3, 7}
-    };
     int faces[6][4] = {
 
         {0, 3, 2, 1}, // bottom
@@ -121,7 +116,7 @@ private:
         }
         return outCount;
     }
-    void scanlinealgo(sf::Vector2f* points, float* depth, int count, sf::Color color) {
+    void scanLineAlgorithm(sf::Vector2f* points, float* depth, int count, sf::Color color) {
         float miny = 100000000.0f;
         float maxy = -100000000.0f;
         for (int i = 0; i < count; i++) {
@@ -129,8 +124,8 @@ private:
             maxy = std::max(maxy, points[i].y);
         }
 
-        for (int y = (int)miny; y <= (int)maxy; y++) {
-
+        for (int y = (int)std::floor(miny + 0.5f); y <= (int)std::floor(maxy - 0.5f); y++) {
+          
             float intersections[8];
             float depths[8];
             int numIntersections = 0;
@@ -175,7 +170,7 @@ private:
                 
                 if (currentDepth < depth_buf[index]) { //depth is compare with depth buffer
                     depth_buf[index] = currentDepth;
-                    putpixel((float)x, (float)y, color);
+                    putPixel((float)x, (float)y, color);
                 }
             }
 
@@ -202,11 +197,7 @@ public:
         vertices[7] = { x - w, y + h, z + d };
     }
 
-    void rotateY(float theta)
-    {
-
-    }
-    void drawfaces(sf::Color color = sf::Color::White, bool custom = false) {
+    void drawFaces(sf::Color color = sf::Color::White, bool custom = false) {
         sf::Color colors[6] = { sf::Color::Red,
                                 sf::Color::Green,
                                 sf::Color::Blue,
@@ -238,7 +229,7 @@ public:
                 cam.position.y - faceCenter.y,
                 cam.position.z - faceCenter.z
             };
-
+			//Backface culling
             float dot = normal.x * toCamera.x + normal.y * toCamera.y + normal.z * toCamera.z;//dot product to check if face is towards camera
             if (dot < 0) continue;
 
@@ -259,7 +250,7 @@ public:
                 bool dummy;
                 points[j] = project(clipped[j], dummy, depth[j]);
             }
-            scanlinealgo(points, depth, clippedCount, (custom) ? color : colors[i]);
+            scanLineAlgorithm(points, depth, clippedCount, (custom) ? color : colors[i]);
         }
     }
 
@@ -275,10 +266,10 @@ bool isWall(float x, float z)
     return map[mapZ][mapX] == 1;
 }
 
-void InputHandler(float dt)
+void inputHandler(float dt)
 {
 
-    float margin = 0.3f; // how close you can get to a wall
+    float margin = 0.3f; // how close you can get to a wall (keep it more than nearPlane)
 
     float newX = cam.position.x;
     float newZ = cam.position.z;
@@ -300,7 +291,7 @@ void InputHandler(float dt)
         newZ += cam.right.z * speed * dt;
     }
 
-    // check x and z separately so you can slide along walls
+	// x and z are checked separately to allow sliding along walls
     if (!isWall(newX + margin, cam.position.z) && !isWall(newX - margin, cam.position.z))
         cam.position.x = newX;
     if (!isWall(cam.position.x, newZ + margin) && !isWall(cam.position.x, newZ - margin))
@@ -316,7 +307,7 @@ void InputHandler(float dt)
     if (cam.position.y < floorLevel + cameraHeight)
         cam.position.y = floorLevel + cameraHeight;
 }
-void MouseHandler(float dt, sf::RenderWindow& window)
+void mouseHandler(float dt, sf::RenderWindow& window)
 {
     sf::Vector2i mousepos = sf::Mouse::getPosition(window);
     cam.hangle -= (mousepos.x - WH) * SENSITIVITY * dt;
@@ -324,8 +315,8 @@ void MouseHandler(float dt, sf::RenderWindow& window)
 
     sf::Mouse::setPosition(sf::Vector2i(WH, HH), window);
 
-    if (cam.vangle > 60.0f) cam.vangle = 60.0f;
-    if (cam.vangle < -60.0f) cam.vangle = -60.0f;
+    if (cam.vangle > 90.0f) cam.vangle = 90.0f;
+    if (cam.vangle < -90.0f) cam.vangle = -90.0f;
     float hangleRad = cam.hangle * PI / 180.0f;
     float vangleRad = cam.vangle * PI / 180.0f;
 
@@ -334,11 +325,12 @@ void MouseHandler(float dt, sf::RenderWindow& window)
     cam.forward.z = cos(vangleRad) * sin(hangleRad);
 
     cam.right.x = sin(hangleRad);
+    cam.right.y = 0;
     cam.right.z = -cos(hangleRad);
 
-    cam.up.x = -cam.forward.x * cam.forward.y;
-    cam.up.y = cam.forward.z * cam.forward.z + cam.forward.x * cam.forward.x;
-    cam.up.z = -cam.forward.z * cam.forward.y;
+    cam.up.x = cam.forward.y * cam.right.z - cam.forward.z * cam.right.y;
+    cam.up.y = cam.forward.z * cam.right.x - cam.forward.x * cam.right.z;
+    cam.up.z = cam.forward.x * cam.right.y - cam.forward.y * cam.right.x;
 }
 int main()
 {
@@ -371,7 +363,7 @@ int main()
             }
         }
     }
-    Cuboid floor(0.0f, -0.55f, 0.0f, 10.0f, 0.05f, 10.0f);
+    Cuboid floor(0.0f, -1.1f, 0.0f, 10.0f, 0.05f, 10.0f);
     while (window.isOpen())
     {
         float dt = clk.restart().asSeconds();
@@ -381,12 +373,12 @@ int main()
                 window.close();
 
         }
-        InputHandler(dt);
-        MouseHandler(dt, window);
+        inputHandler(dt);
+        mouseHandler(dt, window);
 
         memset(&pixel_buf[0], 0, WIDTH * HEIGHT * sizeof(sf::Vertex));
         std::fill(depth_buf.begin(), depth_buf.end(), std::numeric_limits<float>::max());
-        sf::Color floorColor(60, 80, 60);
+        sf::Color floorColor(211, 211, 211);
 
         for (auto& wall : walls)
         {
@@ -397,9 +389,9 @@ int main()
 
             if (dx * dx + dz * dz > 400.0f) continue;
 
-            wall.drawfaces(sf::Color::White);
+            wall.drawFaces(sf::Color::White);
         }
-        floor.drawfaces(sf::Color::White, true);
+        floor.drawFaces(floorColor, true);
         window.clear();
         window.draw(pixel_buf);
         window.display();
