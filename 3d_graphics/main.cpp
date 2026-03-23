@@ -43,8 +43,7 @@ public:
     Camera(float m, float n, float o) : position(m, n, o), forward(0.0, 0.0, 1.0), right(1.0, 0.0, 0.0), up(0.0, 1.0, 0.0), hangle(0.0f), vangle(0.0f) {}
 };
 
-Camera cam(0.0f, 0.5f, -5.0f);
-
+Camera cam(-6.0f, 0.5f, -4.0f);
 sf::Vector2f project(const Point& p, bool& valid, float& depth)
 {
     float x = p.x - cam.position.x;
@@ -106,13 +105,13 @@ private:
             float db = (b.x - cam.position.x) * cam.forward.x +
                 (b.y - cam.position.y) * cam.forward.y +
                 (b.z - cam.position.z) * cam.forward.z;
-            float clipFactor = 0.5f; // Clipping plane at half the distance to the camera
-            if (da >= clipFactor)
+            float nearPlane = 0.25f;
+            if (da >= nearPlane)
                 out[outCount++] = a;
 
-            if ((da >= clipFactor) != (db >= clipFactor))
+            if ((da >= nearPlane) != (db >= nearPlane))
             {
-                float t = (clipFactor - da) / (db - da);
+                float t = (nearPlane - da) / (db - da);
                 out[outCount++] = {
                     a.x + t * (b.x - a.x),
                     a.y + t * (b.y - a.y),
@@ -266,34 +265,54 @@ public:
 
 };
 
+bool isWall(float x, float z)
+{
+    float tileSize = 2.0f;
+    int mapX = (int)std::floor(x / tileSize + MAP_W / 2.0f);
+    int mapZ = (int)std::floor(z / tileSize + MAP_H / 2.0f);
+
+    if (mapX < 0 || mapX >= MAP_W || mapZ < 0 || mapZ >= MAP_H) return true;
+    return map[mapZ][mapX] == 1;
+}
+
 void InputHandler(float dt)
 {
+
+    float margin = 0.3f; // how close you can get to a wall
+
+    float newX = cam.position.x;
+    float newZ = cam.position.z;
+
     if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::W)) {
-        cam.position.x += cam.forward.x * speed * dt;
-        cam.position.z += cam.forward.z * speed * dt;
+        newX += cam.forward.x * speed * dt;
+        newZ += cam.forward.z * speed * dt;
     }
     if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::S)) {
-        cam.position.x -= cam.forward.x * speed * dt;
-        cam.position.z -= cam.forward.z * speed * dt;
+        newX -= cam.forward.x * speed * dt;
+        newZ -= cam.forward.z * speed * dt;
     }
     if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::A)) {
-        cam.position.x -= cam.right.x * speed * dt;
-        cam.position.z -= cam.right.z * speed * dt;
+        newX -= cam.right.x * speed * dt;
+        newZ -= cam.right.z * speed * dt;
     }
     if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::D)) {
-        cam.position.x += cam.right.x * speed * dt;
-        cam.position.z += cam.right.z * speed * dt;
+        newX += cam.right.x * speed * dt;
+        newZ += cam.right.z * speed * dt;
     }
-    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Space)) {
-        cam.position.y += speed * dt;
-    }
-    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::LControl)) {
-        cam.position.y -= speed * dt;
-    }
-    // ADD at end of InputHandler
-    float floorLevel = 0.0f;     // grid is at y = 0
-    float cameraHeight = 0.5f;
 
+    // check x and z separately so you can slide along walls
+    if (!isWall(newX + margin, cam.position.z) && !isWall(newX - margin, cam.position.z))
+        cam.position.x = newX;
+    if (!isWall(cam.position.x, newZ + margin) && !isWall(cam.position.x, newZ - margin))
+        cam.position.z = newZ;
+
+    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Space))
+        cam.position.y += speed * dt;
+    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::LControl))
+        cam.position.y -= speed * dt;
+
+    float floorLevel = 0.0f;
+    float cameraHeight = 0.5f;
     if (cam.position.y < floorLevel + cameraHeight)
         cam.position.y = floorLevel + cameraHeight;
 }
@@ -305,8 +324,8 @@ void MouseHandler(float dt, sf::RenderWindow& window)
 
     sf::Mouse::setPosition(sf::Vector2i(WH, HH), window);
 
-    if (cam.vangle > 70.0f) cam.vangle = 70.0f;
-    if (cam.vangle < -70.0f) cam.vangle = -70.0f;
+    if (cam.vangle > 60.0f) cam.vangle = 60.0f;
+    if (cam.vangle < -60.0f) cam.vangle = -60.0f;
     float hangleRad = cam.hangle * PI / 180.0f;
     float vangleRad = cam.vangle * PI / 180.0f;
 
