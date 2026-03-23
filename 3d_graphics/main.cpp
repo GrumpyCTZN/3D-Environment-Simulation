@@ -206,17 +206,6 @@ public:
     {
 
     }
-    /*void draw(sf::Color color = sf::Color::White)
-    {
-        for (int i = 0; i < 12; i++)
-        {
-            bool valida, validb;
-            sf::Vector2f a = project(vertices[edges[i][0]],valida);
-            sf::Vector2f b = project(vertices[edges[i][1]],validb);
-            if(valida && validb)
-            bresenham(a.x, a.y, b.x, b.y, color);
-        }
-    }*/
     void drawfaces(sf::Color color = sf::Color::White, bool custom = false) {
         sf::Color colors[6] = { sf::Color::Red,
                                 sf::Color::Green,
@@ -275,22 +264,6 @@ public:
     }
 
 };
-
-/*class Floor
-{
-public:
-    void draw()
-    {
-        for (float x = -5.0f; x <= 5.0f; x += 0.1f)
-            for (float z = -5.0f; z <= 5.0f; z += 0.1f)
-            {
-                bool valid;
-                sf::Vector2f p = project(Point(x, 0.0f, z), valid);
-                if (valid)
-                    putpixel(p.x, p.y, sf::Color::Blue);
-            }
-    }
-};*/
 
 void InputHandler(float dt)
 {
@@ -378,7 +351,7 @@ int main()
             }
         }
     }
-    Cuboid floor(0.0f, -0.5f, 0.0f, 10.0f, 0.05f, 10.0f);
+    Cuboid floor(0.0f, -5.0f, 0.0f, 10.0f, 0.05f, 10.0f);
     while (window.isOpen())
     {
         float dt = clk.restart().asSeconds();
