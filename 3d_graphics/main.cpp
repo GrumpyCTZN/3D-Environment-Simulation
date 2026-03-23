@@ -8,10 +8,10 @@ const int WH = 400;
 const int HH = 300;
 const float FOV = 400.0f;
 const float DISTANCE = 3.0f;
-const float speed = 2.0f;
+const float speed = 3.0f;
 const float PI = 3.14159265f;
 const float SENSITIVITY = 3.0f;
-sf::VertexArray pixel_buf(sf::PrimitiveType::Points);
+sf::VertexArray pixel_buf(sf::PrimitiveType::Points, WIDTH* HEIGHT); 
 std::vector<float> depth_buf(WIDTH* HEIGHT, std::numeric_limits<float>::max());
 struct Point
 {
@@ -62,48 +62,14 @@ sf::Vector2f project(const Point& p, bool& valid, float& depth)
     return { screenx, screeny };
 }
 
-void center(float& x, float& y)
-{
-    x = WH + x;
-    y = HH - y;
-}
-
 void putpixel(float x, float y, sf::Color color)
 {
-    center(x, y);
-    pixel_buf.append(sf::Vertex{ sf::Vector2f(x, y), color });
-}
-
-void bresenham(float x1, float y1, float x2, float y2, sf::Color color)
-{
-    center(x1, y1);
-    center(x2, y2);
-    int sx, sy, err;
-    int ix1 = (int)x1, iy1 = (int)y1;
-    int ix2 = (int)x2, iy2 = (int)y2;
-    int dx = std::abs(ix2 - ix1);
-    int dy = std::abs(iy2 - iy1);
-
-    sx = (ix1 < ix2) ? 1 : -1;
-    sy = (iy1 < iy2) ? 1 : -1;
-    err = dx - dy;
-    while (true)
-    {
-        pixel_buf.append(sf::Vertex{ sf::Vector2f((float)ix1, (float)iy1), color });
-        if (ix1 == ix2 && iy1 == iy2)
-            break;
-        int e2 = 2 * err;
-        if (e2 > -dy)
-        {
-            err -= dy;
-            ix1 += sx;
-        }
-        if (e2 < dx)
-        {
-            err += dx;
-            iy1 += sy;
-        }
-    }
+    int ix = (int)(WH + x);
+    int iy = (int)(HH - y);
+    if (ix < 0 || ix >= WIDTH || iy < 0 || iy >= HEIGHT) return;
+    int idx = iy * WIDTH + ix;
+    pixel_buf[idx].position = sf::Vector2f((float)ix, (float)iy);
+    pixel_buf[idx].color = color;
 }
 
 class Cuboid
@@ -166,8 +132,9 @@ private:
 
         for (int y = (int)miny; y <= (int)maxy; y++) {
 
-            std::vector<float> intersections;
-            std::vector<float> depths;
+            float intersections[8];
+            float depths[8];
+            int numIntersections = 0;
             for (int i = 0; i < count; i++) {
                 sf::Vector2f a = points[i];
                 sf::Vector2f b = points[(i + 1) % count];
@@ -182,10 +149,11 @@ private:
                 float t = (y - a.y) / (b.y - a.y);
                 float x = a.x + t * (b.x - a.x);
                 float d = depthA + t * (depthB - depthA);
-                intersections.push_back(x);
-                depths.push_back(d);//only two get pushed out of 4 (4 sided figure geometry)
+                intersections[numIntersections] = x;
+                depths[numIntersections] = d;
+                numIntersections++;
             }
-            if (intersections.size() < 2) continue;
+            if (numIntersections < 2) continue;
 
             if (intersections[0] > intersections[1]) {
                 std::swap(intersections[0], intersections[1]);
@@ -432,8 +400,8 @@ int main()
         InputHandler(dt);
         MouseHandler(dt, window);
 
-        pixel_buf.clear();
-        depth_buf.assign(WIDTH * HEIGHT, std::numeric_limits<float>::max());
+        memset(&pixel_buf[0], 0, WIDTH * HEIGHT * sizeof(sf::Vertex));
+        std::fill(depth_buf.begin(), depth_buf.end(), std::numeric_limits<float>::max());
         sf::Color floorColor(60, 80, 60);
 
         for (auto& wall : walls)
