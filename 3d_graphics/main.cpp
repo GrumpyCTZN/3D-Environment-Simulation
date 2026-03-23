@@ -2,12 +2,6 @@
 #include <iostream>
 #include <cmath>
 
-/*Movement:
- WASD =  front back left right
- Space = up
- LControl = down
- Mouse = look around
-*/
 
 const int WIDTH = 800;
 const int HEIGHT = 600;
