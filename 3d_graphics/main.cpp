@@ -36,8 +36,7 @@ public:
 	Camera(float m, float n, float o): position(m,n,o), forward(0.0,0.0,1.0),right(1.0,0.0,0.0),up(0.0,1.0,0.0), hangle(0.0f), vangle(0.0f) {}
 };
 
-Camera cam(0.0f, 2.0f, 0.0f);
-
+Camera cam(0.0f, 0.5f, -5.0f);
 
 sf::Vector2f project(const Point& p,bool& valid,float& depth)
 {
@@ -134,13 +133,13 @@ private:
             float db = (b.x - cam.position.x) * cam.forward.x +
                 (b.y - cam.position.y) * cam.forward.y +
                 (b.z - cam.position.z) * cam.forward.z;
-
-            if (da >= 0.1f)
+			float clipFactor = 0.5f; // Clipping plane at half the distance to the camera
+            if (da >= clipFactor)
                 out[outCount++] = a;
 
-            if ((da >= 0.1f) != (db >= 0.1f))
+            if ((da >= clipFactor) != (db >= clipFactor))
             {
-                float t = (0.1f - da) / (db - da);
+                float t = (clipFactor - da) / (db - da);
                 out[outCount++] = {
                     a.x + t * (b.x - a.x),
                     a.y + t * (b.y - a.y),
@@ -235,7 +234,7 @@ public:
             bresenham(a.x, a.y, b.x, b.y, color);
         }
     }*/
-    void drawfaces(sf::Color color) {
+    void drawfaces(sf::Color color= sf::Color::White,bool custom=false) {
         sf::Color colors[6] = { sf::Color::Red,
                                 sf::Color::Green,
                                 sf::Color::Blue,
@@ -288,7 +287,7 @@ public:
                 bool dummy;
                 points[j] = project(clipped[j], dummy, depth[j]);
             }
-                scanlinealgo(points, depth,clippedCount, colors[i]);
+                scanlinealgo(points, depth,clippedCount, (custom) ? color :colors[i]);
         }
     }
     
@@ -366,9 +365,24 @@ int main()
     window.setFramerateLimit(30);
     window.setMouseCursorVisible(false);
     sf::Clock clk;
-    Cuboid box(0.0f, 0.0f, 0.0f, 0.5f, 0.3f, 0.4f);   
-    Cuboid tower(0.8f, 0.0f, 0.0f, 0.2f, 0.6f, 0.2f);
-    Cuboid box2(1.0f, 1.0f, 1.0f, 0.3f, 0.4f, 1.0f);
+    Cuboid floor(0.0f, -0.5f, 0.0f, 50.0f, 0.05f, 50.0f);
+
+    // scattered boxes
+    Cuboid box1(3.0f, 0.0f, 5.0f, 0.5f, 0.5f, 0.5f);
+    Cuboid box2(-4.0f, 0.0f, 8.0f, 0.8f, 0.3f, 0.8f);
+    Cuboid box3(7.0f, 0.0f, 3.0f, 0.4f, 0.4f, 0.4f);
+    Cuboid box4(-2.0f, 0.0f, 12.0f, 1.0f, 0.6f, 1.0f);
+    Cuboid box5(5.0f, 0.0f, 10.0f, 0.3f, 0.8f, 0.3f);
+    Cuboid box6(-7.0f, 0.0f, 6.0f, 0.6f, 0.4f, 0.6f);
+    Cuboid box7(1.0f, 0.0f, 15.0f, 0.5f, 0.5f, 0.5f);
+    Cuboid box8(-5.0f, 0.0f, 15.0f, 0.9f, 0.3f, 0.4f);
+    Cuboid box9(9.0f, 0.0f, 7.0f, 0.4f, 0.7f, 0.4f);
+    Cuboid box10(-9.0f, 0.0f, 10.0f, 0.5f, 0.5f, 0.5f);
+
+    // some taller structures
+    Cuboid tower1(6.0f, 0.0f, 18.0f, 0.4f, 1.5f, 0.4f);
+    Cuboid tower2(-6.0f, 0.0f, 20.0f, 0.4f, 2.0f, 0.4f);
+    Cuboid tower3(0.0f, 0.0f, 20.0f, 0.4f, 1.2f, 0.4f);
     while (window.isOpen())
     {
         float dt = clk.restart().asSeconds();
@@ -384,11 +398,21 @@ int main()
         
         pixel_buf.clear();
         depth_buf.assign(WIDTH * HEIGHT, std::numeric_limits<float>::max());
-		//floor.draw();
-
-        box.drawfaces(sf::Color::White);
-        tower.drawfaces(sf::Color::Green);
-        box2.drawfaces(sf::Color::Red);
+        sf::Color floorColor(60, 80, 60);
+        floor.drawfaces(floorColor,true);
+        box1.drawfaces(sf::Color::White);
+        box2.drawfaces(sf::Color::White);
+        box3.drawfaces(sf::Color::White);
+        box4.drawfaces(sf::Color::White);
+        box5.drawfaces(sf::Color::White);
+        box6.drawfaces(sf::Color::White);
+        box7.drawfaces(sf::Color::White);
+        box8.drawfaces(sf::Color::White);
+        box9.drawfaces(sf::Color::White);
+        box10.drawfaces(sf::Color::White);
+        tower1.drawfaces(sf::Color::White);
+        tower2.drawfaces(sf::Color::White);
+        tower3.drawfaces(sf::Color::White);
 
         window.clear();
         window.draw(pixel_buf);
