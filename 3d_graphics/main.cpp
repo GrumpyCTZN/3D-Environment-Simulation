@@ -45,7 +45,7 @@ sf::Vector2f project(const Point& p,bool& valid,float& depth)
     float y = p.y - cam.position.y;
     float z = p.z - cam.position.z;
 	depth = x * cam.forward.x + y * cam.forward.y + z * cam.forward.z;
-    if (depth < 0.01f)
+    if (depth < 0.0f)
     {
         valid = false;
         return { 0, 0 };
@@ -120,10 +120,40 @@ private:
 
     };
     
-    void scanlinealgo(sf::Vector2f points[4],float depth[4], sf::Color color) {
+    int clipPolygon(Point* in, int inCount, Point* out)
+    {
+        int outCount = 0;
+        for (int i = 0; i < inCount; i++)
+        {
+            Point& a = in[i];
+            Point& b = in[(i + 1) % inCount];
+
+            float da = (a.x - cam.position.x) * cam.forward.x +
+                (a.y - cam.position.y) * cam.forward.y +
+                (a.z - cam.position.z) * cam.forward.z;
+            float db = (b.x - cam.position.x) * cam.forward.x +
+                (b.y - cam.position.y) * cam.forward.y +
+                (b.z - cam.position.z) * cam.forward.z;
+
+            if (da >= 0.1f)
+                out[outCount++] = a;
+
+            if ((da >= 0.1f) != (db >= 0.1f))
+            {
+                float t = (0.1f - da) / (db - da);
+                out[outCount++] = {
+                    a.x + t * (b.x - a.x),
+                    a.y + t * (b.y - a.y),
+                    a.z + t * (b.z - a.z)
+                };
+            }
+        }
+        return outCount;
+    }
+    void scanlinealgo(sf::Vector2f* points,float* depth,int count, sf::Color color) {
         float miny = 100000000.0f;
 		float maxy = -100000000.0f;
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < count; i++) {
 			miny = std::min(miny, points[i].y);
 			maxy = std::max(maxy, points[i].y);
         }
@@ -132,11 +162,11 @@ private:
             
 			std::vector<float> intersections;
 			std::vector<float> depths;
-            for (int i = 0; i < 4; i++) {
+            for (int i = 0; i < count; i++) {
 				sf::Vector2f a = points[i];
-                sf::Vector2f b = points[(i + 1) % 4];
+                sf::Vector2f b = points[(i + 1) % count];
 				float depthA = depth[i];
-				float depthB = depth[(i + 1) % 4];
+				float depthB = depth[(i + 1) % count];
 
 				float edgeminy = std::min(a.y, b.y);
 				float edgemaxy = std::max(a.y, b.y);
@@ -158,19 +188,21 @@ private:
 			//Interpolating depth for each pixel between the two intersections
 			float x0 = intersections[0], x1 = intersections[1];
 			float d0 = depths[0], d1 = depths[1];
+
+            float span = x1 - x0;
+			float depthStep = (span > 0) ? (d1 - d0) / span : 0.0f;
+            float currentDepth = d0;
             for (int x = (int)x0; x <= (int)x1; x++) {
-				float span = x1 - x0;
-				float t = (span > 0) ? (x-x0)/span : 0.0f;
-				float depth = d0 + t * (d1 - d0);
 
 				int px = x + WH;//converting to screen coordinates
 				int py = HH - y;
 				if (px < 0 || px >= WIDTH || py < 0 || py >= HEIGHT) continue; //clipping
 				int index = py * WIDTH + px;
-				if (depth < depth_buf[index]) { //depth is compare with depth buffer
-					depth_buf[index] = depth;
+				if (currentDepth < depth_buf[index]) { //depth is compare with depth buffer
+					depth_buf[index] = currentDepth;
 					putpixel((float)x, (float)y, color);
                 }
+				currentDepth += depthStep;
             }
         
         }
@@ -210,6 +242,7 @@ public:
                                 sf::Color::Yellow,
                                 sf::Color::Cyan,
                                 sf::Color::Magenta };
+        
         for (int i = 0; i < 6; i++) {
             Point v0 = vertices[faces[i][0]];
             Point v1 = vertices[faces[i][1]];
@@ -223,25 +256,39 @@ public:
                 ab.z * ac.x - ab.x * ac.z,
                 ab.x * ac.y - ab.y * ac.x
             };
+            Point faceCenter = {
+                (vertices[faces[i][0]].x + vertices[faces[i][1]].x + vertices[faces[i][2]].x + vertices[faces[i][3]].x) / 4.0f,
+                (vertices[faces[i][0]].y + vertices[faces[i][1]].y + vertices[faces[i][2]].y + vertices[faces[i][3]].y) / 4.0f,
+                (vertices[faces[i][0]].z + vertices[faces[i][1]].z + vertices[faces[i][2]].z + vertices[faces[i][3]].z) / 4.0f
+            };
 
-            Point toCamera = { //vector from v0 to camera
-                cam.position.x - v0.x,
-                cam.position.y - v0.y,
-                cam.position.z - v0.z
+            Point toCamera = { //vector from facecenter to camera
+                cam.position.x - faceCenter.x,
+                cam.position.y - faceCenter.y,
+                cam.position.z - faceCenter.z
             };
 
             float dot = normal.x * toCamera.x + normal.y * toCamera.y + normal.z * toCamera.z;//dot product to check if face is towards camera
             if (dot < 0) continue;
 
+            Point faceVerts[4] = {
+            vertices[faces[i][0]],
+            vertices[faces[i][1]],
+            vertices[faces[i][2]],
+            vertices[faces[i][3]]
+            };
+            Point clipped[8];
+			int clippedCount = clipPolygon(faceVerts, 4, clipped);
+			if (clippedCount < 3) continue; 
 
-            sf::Vector2f points[4];
-            bool valid[4];
-            float depth[4];
-            for (int j = 0; j < 4; j++)
-                points[j] = project(vertices[faces[i][j]], valid[j], depth[j]);
+            sf::Vector2f points[8];
 
-            if (valid[0] && valid[1] && valid[2] && valid[3])
-                scanlinealgo(points, depth, colors[i]);
+            float depth[8];
+            for (int j = 0; j < clippedCount; j++) {
+                bool dummy;
+                points[j] = project(clipped[j], dummy, depth[j]);
+            }
+                scanlinealgo(points, depth,clippedCount, colors[i]);
         }
     }
     
