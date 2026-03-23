@@ -7,12 +7,13 @@ const int WIDTH = 800;
 const int HEIGHT = 600;
 const int WH = 400;
 const int HH = 300;
-const float FOV = 400.0f;
+const float FOV = 300.0f;
 const float DISTANCE = 3.0f;
 const float speed = 2.0f;
 const float PI = 3.14159265f;
 const float SENSITIVITY = 5.0f;
 sf::VertexArray pixel_buf(sf::PrimitiveType::Points);
+std::vector<float> depth_buf(WIDTH* HEIGHT, std::numeric_limits<float>::max());
 struct Point
 {
     float x, y, z;
@@ -29,16 +30,16 @@ public:
 	Camera(float m, float n, float o): position(m,n,o), forward(0.0,0.0,1.0),right(1.0,0.0,0.0),up(0.0,1.0,0.0), hangle(0.0f), vangle(0.0f) {}
 };
 
-Camera cam(0.0f, 1.0f, 0.0f);
+Camera cam(0.0f, 2.0f, 0.0f);
 
 
-sf::Vector2f project(const Point& p,bool& valid)
+sf::Vector2f project(const Point& p,bool& valid,float& depth)
 {
     float x = p.x - cam.position.x;
     float y = p.y - cam.position.y;
     float z = p.z - cam.position.z;
-	float depth = x * cam.forward.x + y * cam.forward.y + z * cam.forward.z;
-    if (depth < 0.1f)
+	depth = x * cam.forward.x + y * cam.forward.y + z * cam.forward.z;
+    if (depth < 0.0f)
     {
         valid = false;
         return { 0, 0 };
@@ -102,6 +103,104 @@ private:
         {4, 5}, {5, 6}, {6, 7}, {7, 4},
         {0, 4}, {1, 5}, {2, 6}, {3, 7}
     };
+    int faces[6][4] = {
+        
+        {0, 3, 2, 1}, // bottom
+        {4, 5, 6, 7}, // top
+        {0, 1, 5, 4}, // front
+        {2, 3, 7, 6}, // back
+        {0, 4, 7, 3}, // left
+        {1, 2, 6, 5}  // right
+
+    };
+    
+    int clipPolygon(Point* in, int inCount, Point* out)
+    {
+        int outCount = 0;
+        for (int i = 0; i < inCount; i++)
+        {
+            Point& a = in[i];
+            Point& b = in[(i + 1) % inCount];
+
+            float da = (a.x - cam.position.x) * cam.forward.x +
+                (a.y - cam.position.y) * cam.forward.y +
+                (a.z - cam.position.z) * cam.forward.z;
+            float db = (b.x - cam.position.x) * cam.forward.x +
+                (b.y - cam.position.y) * cam.forward.y +
+                (b.z - cam.position.z) * cam.forward.z;
+
+            if (da >= 0.1f)
+                out[outCount++] = a;
+
+            if ((da >= 0.1f) != (db >= 0.1f))
+            {
+                float t = (0.1f - da) / (db - da);
+                out[outCount++] = {
+                    a.x + t * (b.x - a.x),
+                    a.y + t * (b.y - a.y),
+                    a.z + t * (b.z - a.z)
+                };
+            }
+        }
+        return outCount;
+    }
+    void scanlinealgo(sf::Vector2f* points,float* depth,int count, sf::Color color) {
+        float miny = 100000000.0f;
+		float maxy = -100000000.0f;
+        for (int i = 0; i < count; i++) {
+			miny = std::min(miny, points[i].y);
+			maxy = std::max(maxy, points[i].y);
+        }
+
+        for (int y = (int)miny; y <= (int)maxy; y++) {
+            
+			std::vector<float> intersections;
+			std::vector<float> depths;
+            for (int i = 0; i < count; i++) {
+				sf::Vector2f a = points[i];
+                sf::Vector2f b = points[(i + 1) % count];
+				float depthA = depth[i];
+				float depthB = depth[(i + 1) % count];
+
+				float edgeminy = std::min(a.y, b.y);
+				float edgemaxy = std::max(a.y, b.y);
+
+                if (y<edgeminy || y>edgemaxy) continue;
+                if (a.y == b.y) continue;
+				float t = (y - a.y) / (b.y - a.y);
+				float x = a.x + t * (b.x - a.x);
+				float d = depthA + t * (depthB - depthA);
+				intersections.push_back(x);
+				depths.push_back(d);//only two get pushed out of 4 (4 sided figure geometry)
+            }
+            if (intersections.size() < 2) continue;
+			
+            if (intersections[0] > intersections[1]) { 
+				std::swap(intersections[0], intersections[1]);
+				std::swap(depths[0], depths[1]);
+            }
+			//Interpolating depth for each pixel between the two intersections
+			float x0 = intersections[0], x1 = intersections[1];
+			float d0 = depths[0], d1 = depths[1];
+
+            float span = x1 - x0;
+			float depthStep = (span > 0) ? (d1 - d0) / span : 0.0f;
+            float currentDepth = d0;
+            for (int x = (int)x0; x <= (int)x1; x++) {
+
+				int px = x + WH;//converting to screen coordinates
+				int py = HH - y;
+				if (px < 0 || px >= WIDTH || py < 0 || py >= HEIGHT) continue; //clipping
+				int index = py * WIDTH + px;
+				if (currentDepth < depth_buf[index]) { //depth is compare with depth buffer
+					depth_buf[index] = currentDepth;
+					putpixel((float)x, (float)y, color);
+                }
+				currentDepth += depthStep;
+            }
+        
+        }
+    }
 public:
     Cuboid(float x, float y, float z, float w, float h, float d)
     {
@@ -119,8 +218,8 @@ public:
     {
 
     }
-    void draw(sf::Color color = sf::Color::White)
-    {
+    /*void draw(sf::Color color = sf::Color::White)
+    {   
         for (int i = 0; i < 12; i++)
         {
             bool valida, validb;
@@ -129,10 +228,67 @@ public:
             if(valida && validb)
             bresenham(a.x, a.y, b.x, b.y, color);
         }
+    }*/
+    void drawfaces(sf::Color color) {
+        sf::Color colors[6] = { sf::Color::Red,
+                                sf::Color::Green,
+                                sf::Color::Blue,
+                                sf::Color::Yellow,
+                                sf::Color::Cyan,
+                                sf::Color::Magenta };
+        
+        for (int i = 0; i < 6; i++) {
+            Point v0 = vertices[faces[i][0]];
+            Point v1 = vertices[faces[i][1]];
+            Point v2 = vertices[faces[i][2]];
+
+            Point ab = { v1.x - v0.x, v1.y - v0.y, v1.z - v0.z }; //vector from v0 to v1
+            Point ac = { v2.x - v0.x, v2.y - v0.y, v2.z - v0.z }; //vector from v0 to v2
+
+            Point normal = {
+                ab.y * ac.z - ab.z * ac.y,
+                ab.z * ac.x - ab.x * ac.z,
+                ab.x * ac.y - ab.y * ac.x
+            };
+            Point faceCenter = {
+                (vertices[faces[i][0]].x + vertices[faces[i][1]].x + vertices[faces[i][2]].x + vertices[faces[i][3]].x) / 4.0f,
+                (vertices[faces[i][0]].y + vertices[faces[i][1]].y + vertices[faces[i][2]].y + vertices[faces[i][3]].y) / 4.0f,
+                (vertices[faces[i][0]].z + vertices[faces[i][1]].z + vertices[faces[i][2]].z + vertices[faces[i][3]].z) / 4.0f
+            };
+
+            Point toCamera = { //vector from facecenter to camera
+                cam.position.x - faceCenter.x,
+                cam.position.y - faceCenter.y,
+                cam.position.z - faceCenter.z
+            };
+
+            float dot = normal.x * toCamera.x + normal.y * toCamera.y + normal.z * toCamera.z;//dot product to check if face is towards camera
+            if (dot < 0) continue;
+
+            Point faceVerts[4] = {
+            vertices[faces[i][0]],
+            vertices[faces[i][1]],
+            vertices[faces[i][2]],
+            vertices[faces[i][3]]
+            };
+            Point clipped[8];
+			int clippedCount = clipPolygon(faceVerts, 4, clipped);
+			if (clippedCount < 3) continue; 
+
+            sf::Vector2f points[8];
+
+            float depth[8];
+            for (int j = 0; j < clippedCount; j++) {
+                bool dummy;
+                points[j] = project(clipped[j], dummy, depth[j]);
+            }
+                scanlinealgo(points, depth,clippedCount, colors[i]);
+        }
     }
+    
 };
 
-class Floor
+/*class Floor
 {
 public:
     void draw()
@@ -146,7 +302,7 @@ public:
                     putpixel(p.x, p.y, sf::Color::Blue);
             }
     }
-};
+};*/
 
 void InputHandler(float dt)
 {
@@ -207,7 +363,6 @@ int main()
     Cuboid box(0.0f, 0.0f, 0.0f, 0.5f, 0.3f, 0.4f);   
     Cuboid tower(0.8f, 0.0f, 0.0f, 0.2f, 0.6f, 0.2f);
     Cuboid box2(1.0f, 1.0f, 1.0f, 0.3f, 0.4f, 1.0f);
-    Floor floor;
     while (window.isOpen())
     {
         float dt = clk.restart().asSeconds();
@@ -222,11 +377,13 @@ int main()
         MouseHandler(dt,window);
         
         pixel_buf.clear();
+        depth_buf.assign(WIDTH * HEIGHT, std::numeric_limits<float>::max());
+		//floor.draw();
 
-        box.draw(sf::Color::White);
-        tower.draw(sf::Color::Green);
-        box2.draw(sf::Color::Red);
-		floor.draw();
+        box.drawfaces(sf::Color::White);
+        tower.drawfaces(sf::Color::Green);
+        box2.drawfaces(sf::Color::Red);
+
         window.clear();
         window.draw(pixel_buf);
         window.display();
