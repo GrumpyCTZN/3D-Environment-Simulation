@@ -164,19 +164,20 @@ private:
             float d0 = depths[0], d1 = depths[1];
 
             float span = x1 - x0;
-            float depthStep = (span > 0) ? (d1 - d0) / span : 0.0f;
-            float currentDepth = d0;
+            
             for (int x = (int)x0; x <= (int)x1; x++) {
 
                 int px = x + WH;//converting to screen coordinates
                 int py = HH - y;
                 if (px < 0 || px >= WIDTH || py < 0 || py >= HEIGHT) continue; //clipping
                 int index = py * WIDTH + px;
+                float t = (span > 0) ? (x - x0) / span : 0.0f;
+                float currentDepth = d0+t*(d1-d0);
+                
                 if (currentDepth < depth_buf[index]) { //depth is compare with depth buffer
                     depth_buf[index] = currentDepth;
                     putpixel((float)x, (float)y, color);
                 }
-                currentDepth += depthStep;
             }
 
         }
@@ -378,19 +379,19 @@ int main()
             }
         }
     }
-    Cuboid floor(0.0f, -0.5f, 0.0f, 10.0f, 0.05f, 10.0f);
+    Cuboid floor(0.0f, -0.55f, 0.0f, 50.0f, 0.05f, 50.0f);
     while (window.isOpen())
     {
         float dt = clk.restart().asSeconds();
         // Make floor follow camera
-        floor = Cuboid(
+        /*floor = Cuboid(
             cam.position.x,
             -0.5f,
             cam.position.z,
             10.0f,   // width
             0.05f,
             10.0f    // depth
-        );
+        );*/
         while (const std::optional event = window.pollEvent())
         {
             if (event->is<sf::Event::Closed>())
