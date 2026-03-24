@@ -1,13 +1,16 @@
 #include <SFML/Graphics.hpp>
 #include <iostream>
 #include <cmath>
+#include <vector>
+#include <limits>
+#include <algorithm>
+#include <cstring>
 
 const int WIDTH = 800;
 const int HEIGHT = 600;
 const int WH = WIDTH/2;
 const int HH = HEIGHT/2;
 const float FOV = 400.0f;
-const float DISTANCE = 3.0f;
 const float speed = 5.0f;
 const float PI = 3.14159265f;
 const float SENSITIVITY = 3.0f;
@@ -36,7 +39,7 @@ class Camera
 {
 public:
     Point position;
-    Point forward;
+	Point forward;
     Point right;
     Point up;
     float hangle, vangle;
@@ -44,19 +47,13 @@ public:
 };
 
 Camera cam(-6.0f, 0.5f, -5.0f);
-sf::Vector2f project(const Point& p, bool& valid, float& depth)
+sf::Vector2f project(const Point& p, float& depth)
 {
     float x = p.x - cam.position.x;
     float y = p.y - cam.position.y;
     float z = p.z - cam.position.z;
     depth = x * cam.forward.x + y * cam.forward.y + z * cam.forward.z;
-    if (depth < 0.0f)
-    {
-        valid = false;
-        return { 0, 0 };
-    }
-    valid = true;
-    float screenx = (x * cam.right.x + z * cam.right.z) / depth * FOV;
+    float screenx = (x * cam.right.x + y*cam.right.y + z * cam.right.z) / depth * FOV;
     float screeny = (x * cam.up.x + y * cam.up.y + z * cam.up.z) / depth * FOV;
     return { screenx, screeny };
 }
@@ -66,9 +63,9 @@ void putPixel(float x, float y, sf::Color color)
     int ix = (int)(WH + x);
     int iy = (int)(HH - y);
     if (ix < 0 || ix >= WIDTH || iy < 0 || iy >= HEIGHT) return;
-    int idx = iy * WIDTH + ix;
-    pixel_buf[idx].position = sf::Vector2f((float)ix, (float)iy);
-    pixel_buf[idx].color = color;
+    int index = iy * WIDTH + ix;
+    pixel_buf[index].position = sf::Vector2f((float)ix, (float)iy);
+    pixel_buf[index].color = color;
 }
 
 class Cuboid
@@ -77,22 +74,22 @@ private:
     Point vertices[8];
     int faces[6][4] = {
 
-        {0, 3, 2, 1}, // bottom
-        {4, 5, 6, 7}, // top
-        {0, 1, 5, 4}, // front
-        {2, 3, 7, 6}, // back
+        {0, 3, 2, 1}, // front
+        {4, 5, 6, 7}, // back
+        {0, 1, 5, 4}, // bottom
+		{2, 3, 7, 6}, // top
         {0, 4, 7, 3}, // left
         {1, 2, 6, 5}  // right
 
     };
 
     int clipPolygon(Point* in, int inCount, Point* out)
-    {
+	{ //sutherland-hodgman algorithm
         int outCount = 0;
         for (int i = 0; i < inCount; i++)
         {
             Point& a = in[i];
-            Point& b = in[(i + 1) % inCount];
+            Point& b = in[(i + 1) % inCount];//incount = 4
 
             float da = (a.x - cam.position.x) * cam.forward.x +
                 (a.y - cam.position.y) * cam.forward.y +
@@ -100,7 +97,8 @@ private:
             float db = (b.x - cam.position.x) * cam.forward.x +
                 (b.y - cam.position.y) * cam.forward.y +
                 (b.z - cam.position.z) * cam.forward.z;
-            float nearPlane = 0.25f;
+            float nearPlane = 0.25f; // clipping window equivalent
+
             if (da >= nearPlane)
                 out[outCount++] = a;
 
@@ -119,12 +117,13 @@ private:
     void scanLineAlgorithm(sf::Vector2f* points, float* depth, int count, sf::Color color) {
         float miny = 100000000.0f;
         float maxy = -100000000.0f;
+        //calculate max and min y
         for (int i = 0; i < count; i++) {
             miny = std::min(miny, points[i].y);
             maxy = std::max(maxy, points[i].y);
         }
-
-        for (int y = (int)std::floor(miny + 0.5f); y <= (int)std::floor(maxy - 0.5f); y++) {
+		//scanline from miny to maxy
+        for (int y = (int)miny; y <= (int)maxy; y++) {
           
             float intersections[8];
             float depths[8];
@@ -140,7 +139,7 @@ private:
 
                 if (y<edgeminy || y>edgemaxy) continue;
                 if (a.y == b.y) continue;
-                float t = (y - a.y) / (b.y - a.y);
+				float t = (y - a.y) / (b.y - a.y);
                 float x = a.x + t * (b.x - a.x);
                 float d = depthA + t * (depthB - depthA);
                 intersections[numIntersections] = x;
@@ -177,14 +176,6 @@ private:
         }
     }
 public:
-    Point getCenter()
-    {
-        return {
-            (vertices[0].x + vertices[6].x) / 2.0f,
-            (vertices[0].y + vertices[6].y) / 2.0f,
-            (vertices[0].z + vertices[6].z) / 2.0f
-        };
-    }
     Cuboid(float x, float y, float z, float w, float h, float d)
     {
         vertices[0] = { x - w, y - h, z - d };
@@ -206,6 +197,7 @@ public:
                                 sf::Color::Magenta };
 
         for (int i = 0; i < 6; i++) {
+            //to findout two edges
             Point v0 = vertices[faces[i][0]];
             Point v1 = vertices[faces[i][1]];
             Point v2 = vertices[faces[i][2]];
@@ -213,7 +205,7 @@ public:
             Point ab = { v1.x - v0.x, v1.y - v0.y, v1.z - v0.z }; //vector from v0 to v1
             Point ac = { v2.x - v0.x, v2.y - v0.y, v2.z - v0.z }; //vector from v0 to v2
 
-            Point normal = {
+            Point normal = { //croos product
                 ab.y * ac.z - ab.z * ac.y,
                 ab.z * ac.x - ab.x * ac.z,
                 ab.x * ac.y - ab.y * ac.x
@@ -248,7 +240,7 @@ public:
             float depth[8];
             for (int j = 0; j < clippedCount; j++) {
                 bool dummy;
-                points[j] = project(clipped[j], dummy, depth[j]);
+                points[j] = project(clipped[j], depth[j]);
             }
             scanLineAlgorithm(points, depth, clippedCount, (custom) ? color : colors[i]);
         }
@@ -301,7 +293,7 @@ void inputHandler(float dt)
         cam.position.y += speed * dt;
     if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::LControl))
         cam.position.y -= speed * dt;
-
+    //floor limit
     float floorLevel = 0.0f;
     float cameraHeight = 0.5f;
     if (cam.position.y < floorLevel + cameraHeight)
@@ -363,7 +355,7 @@ int main()
             }
         }
     }
-    Cuboid floor(0.0f, -1.1f, 0.0f, 10.0f, 0.05f, 10.0f);
+    Cuboid floor(0.0f, -1.1f, 0.0f, MAP_W, 0.05f, MAP_H);
     while (window.isOpen())
     {
         float dt = clk.restart().asSeconds();
@@ -373,23 +365,15 @@ int main()
                 window.close();
 
         }
-        inputHandler(dt);
         mouseHandler(dt, window);
+        inputHandler(dt);
 
         memset(&pixel_buf[0], 0, WIDTH * HEIGHT * sizeof(sf::Vertex));
         std::fill(depth_buf.begin(), depth_buf.end(), std::numeric_limits<float>::max());
-        sf::Color floorColor(211, 211, 211);
+        sf::Color floorColor(64, 64, 64);
 
-        for (auto& wall : walls)
-        {
-            Point c = wall.getCenter();
-
-            float dx = c.x - cam.position.x;
-            float dz = c.z - cam.position.z;
-
-            if (dx * dx + dz * dz > 400.0f) continue;
-
-            wall.drawFaces(sf::Color::White);
+        for (auto& wall : walls){
+            wall.drawFaces();
         }
         floor.drawFaces(floorColor, true);
         window.clear();
